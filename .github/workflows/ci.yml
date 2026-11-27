@@ -28,9 +28,8 @@ jobs:
       - run: node --version
       - run: node --test
 
-  # The engines floor. Node 22.5.1 has node:sqlite only behind a flag and its
-  # bundled SQLite has no FTS5, so the storage tests skip and one test checks
-  # that engram fails with the clear message instead.
+  # The engines floor. Node 22.16.0 is the first 22.x release whose bundled
+  # SQLite has FTS5 (22.15.0 and older do not), so the full suite must pass here.
   node-floor:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -40,7 +39,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: 22.5.1
+          node-version: 22.16.0
       - run: node --version
       - run: node --test
       - name: storage reports the missing FTS5 module

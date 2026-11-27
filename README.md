@@ -8,7 +8,7 @@ lifecycle hooks, compresses bulky tool output into short notes, finds them again
 search, and hands the agent a small index at session start. Full detail comes only on request,
 so memory costs few tokens.
 
-- One SQLite file per user, zero dependencies, Node.js 22.5 or newer (FTS5 required, see Limits),
+- One SQLite file per user, zero dependencies, Node.js 22.16 or newer (FTS5 required, see Limits),
   Windows, macOS and Linux.
 - A command hook adapter for agent CLIs that send JSON on stdin, and a generic event API for any
   agent loop.
@@ -324,9 +324,9 @@ what is kept.
 
 ## Limits
 
-- Storage needs FTS5 in the SQLite that Node bundles. Node 22.5.1 has `node:sqlite` but no FTS5,
-  so engram starts, says so, and stores nothing. Node 22.23.5, 24.16.0 and 24.22.1 were checked and
-  work. The first 22.x release with FTS5 was not determined.
+- Storage needs FTS5 in the SQLite that Node bundles. Node 22.16.0 is the first 22.x release that
+  has it; 22.5.1, 22.12.0, 22.13.0, 22.14.0 and 22.15.0 were checked and do not. On those engram
+  starts, says so, and stores nothing. Node 22.16.0, 22.23.5, 24.16.0 and 24.22.1 work.
 - Vector search is a brute force scan of one project's vectors. It is fine for tens of thousands of
   notes; much larger stores were not measured.
 - The token estimator is not a tokenizer. It was calibrated against one model family and errs a

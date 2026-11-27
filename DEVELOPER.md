@@ -486,7 +486,7 @@ notes (summaries now wait for the session's pending events).
   have not run because the repository has no remote yet. Windows specifics that only CI can show:
   the detached worker with `windowsHide`, path case folding in project ids, and that the database
   has no POSIX mode there.
-- The first Node 22.x release whose bundled SQLite has FTS5. Only 22.5.1 (no) and 22.23.5 (yes)
+- Settled on 2026-11-28: the first Node 22.x release with FTS5 in node:sqlite is 22.16.0 (22.12.0 to 22.15.0 have none). The engines floor and the CI floor job are 22.16. Earlier note: only 22.5.1 (no) and 22.23.5 (yes)
   were checked.
 - A real embedding endpoint, the `openai` and `anthropic` chat adapters against hosted APIs, the
   `codex-cli` adapter with a real call, model rerank with a real model, and OAuth against a real

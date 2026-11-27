@@ -10,7 +10,7 @@
     ".": "./src/index.js"
   },
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.16"
   },
   "license": "MIT",
   "author": "Kalmár Dániel",

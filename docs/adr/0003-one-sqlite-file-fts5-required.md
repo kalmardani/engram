@@ -21,7 +21,7 @@ need the flag.
 ## Consequences
 + One file to back up, export or delete. No server, no extension, no build step.
 + Deleting a note removes its FTS row and vector through triggers and foreign keys.
-- Node 22.5.1 can start engram but cannot store memory; `engram doctor` says so.
+- Node releases before 22.16.0 can start engram but cannot store memory; `engram doctor` says so. The engines floor is 22.16 (measured 2026-11-28).
 - Brute force vector search is linear in the project's notes; fine for tens of thousands.
 
 ## Confirmation

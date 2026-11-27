@@ -27,7 +27,7 @@ export function sqliteMissingMessage(version = process.versions.node) {
 }
 
 export function fts5MissingMessage(sqliteVersion, version = process.versions.node) {
-  return `The SQLite ${sqliteVersion} bundled with Node ${version} has no FTS5 module, and engram needs FTS5 for keyword search. Use a newer Node release (22.23.5 and 24.x were checked and work), then run "engram doctor".`;
+  return `The SQLite ${sqliteVersion} bundled with Node ${version} has no FTS5 module, and engram needs FTS5 for keyword search. Use Node 22.16 or newer, the first 22.x release whose SQLite has FTS5, then run "engram doctor".`;
 }
 
 /**

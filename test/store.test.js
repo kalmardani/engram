@@ -169,5 +169,5 @@ test('a newer schema is refused, the lease admits one holder', opts, async () =>
 test('FTS5 check gives the fix when the module is missing', () => {
   const fake = { prepare: () => ({ get: () => ({ v: '3.46.0' }) }), exec: () => { throw new Error('no such module: fts5'); } };
   assert.throws(() => checkFts5(fake, '22.5.1'), (err) => err.name === 'StorageError' && err.message === fts5MissingMessage('3.46.0', '22.5.1'));
-  assert.match(fts5MissingMessage('3.46.0', '22.5.1'), /Node 22\.5\.1 has no FTS5 module.*Use a newer Node release/);
+  assert.match(fts5MissingMessage('3.46.0', '22.5.1'), /Node 22\.5\.1 has no FTS5 module.*Use Node 22\.16 or newer/);
 });
