@@ -1,0 +1,16 @@
+{
+  "hook_event_name": "PostToolUse",
+  "session_id": "example-session-1",
+  "cwd": ".",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "~/.nvm/versions/node/v22.5.1/bin/node bin/engram.js doctor",
+    "description": "Run engram doctor on the oldest supported Node"
+  },
+  "tool_response": {
+    "stdout": "ok    node      Node 22.5.1 on darwin x64\nok    config    no config file at /tmp/engram-example-config/config.json, env and defaults only\nok    options   compress background, min 400 chars, index budget 250 tokens, max age 90 days, rerank off\nFAIL  sqlite    The SQLite 3.46.0 bundled with Node 22.5.1 has no FTS5 module, and engram needs FTS5 for keyword search. Use a newer Node release (22.23.5 and 24.x were checked and work), then run \"engram doctor\".\nwarn  model     no chat provider configured: notes are heuristic (deterministic), no model notes or session summaries. Set ENGRAM_PROVIDER\nwarn  search    keyword only: no embedding provider configured, so search uses FTS5 without vectors. Set ENGRAM_EMBED_MODEL and ENGRAM_EMBED_BASE_URL for hybrid search\n",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  }
+}

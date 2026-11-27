@@ -1,0 +1,16 @@
+{
+  "hook_event_name": "PostToolUse",
+  "session_id": "example-session-1",
+  "cwd": ".",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "for v in 22.5.1 24.22.1; do ~/.nvm/versions/node/v$v/bin/node --experimental-sqlite -e \"<fts5 probe>\"; done",
+    "description": "Check which Node versions bundle FTS5"
+  },
+  "tool_response": {
+    "stdout": "v22.5.1 3.46.0 fts5 no: no such module: fts5\nv24.22.1 3.53.4 fts5 yes\n",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  }
+}

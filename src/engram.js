@@ -211,6 +211,7 @@ export async function openEngram(o = {}) {
         limit: Math.max(1, Math.min(limit, 30)),
         embedder,
         recencyHalfLifeDays: recencyHalfLifeDays ?? options.recencyHalfLifeDays,
+        minVectorScore: options.embedMinScore,
         rerank: useRerank && provider ? (q, notes) => rerankWithModel(provider, q, notes) : null,
         now,
       });

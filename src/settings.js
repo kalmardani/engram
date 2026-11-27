@@ -30,6 +30,7 @@ export const FILE_KEYS = {
   embed_auth: 'ENGRAM_EMBED_AUTH',
   embed_api_key_env: 'ENGRAM_EMBED_API_KEY_ENV',
   embed_dim: 'ENGRAM_EMBED_DIM',
+  embed_min_score: 'ENGRAM_EMBED_MIN_SCORE',
   compress: 'ENGRAM_COMPRESS',
   compress_min_chars: 'ENGRAM_COMPRESS_MIN_CHARS',
   skip_tools: 'ENGRAM_SKIP_TOOLS',
@@ -115,6 +116,7 @@ export function readOptions(env = process.env) {
     indexBudget: int(env, 'ENGRAM_INDEX_BUDGET', 250, 40, 8000),
     rerank,
     recencyHalfLifeDays: num(env, 'ENGRAM_RECENCY_HALF_LIFE_DAYS', 0, 0, 3650),
+    embedMinScore: num(env, 'ENGRAM_EMBED_MIN_SCORE', 0.2, -1, 1),
     hookTimeoutMs: int(env, 'ENGRAM_HOOK_TIMEOUT_MS', 4000, 200, 120_000),
   };
 }

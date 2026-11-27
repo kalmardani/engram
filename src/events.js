@@ -28,11 +28,19 @@ const MAX_PROMPT = 20_000;
 const BINARY_MIN = 1000;
 const BASE64_RE = /^[A-Za-z0-9+/=\r\n_-]+$/;
 
+/** Base64 or similar: only base64 characters, long unbroken runs, digits and both cases. */
+function looksBinary(v) {
+  const head = v.slice(0, 4000);
+  if (!BASE64_RE.test(head) || !/[0-9]/.test(head) || !/[a-z]/.test(head) || !/[A-Z]/.test(head)) return false;
+  if (!/[A-Za-z0-9+/=_-]{60}/.test(head)) return false;
+  return BASE64_RE.test(v);
+}
+
 /** Replace binary looking strings and image blocks, cap depth and size. */
 export function stripBinary(value) {
   const walk = (v, depth) => {
     if (typeof v === 'string') {
-      if (v.length >= BINARY_MIN && BASE64_RE.test(v.slice(0, 4000)) && !/\s{2}/.test(v.slice(0, 4000)) && BASE64_RE.test(v)) {
+      if (v.length >= BINARY_MIN && looksBinary(v)) {
         return `[binary or base64 data, ${v.length} characters omitted]`;
       }
       return v;

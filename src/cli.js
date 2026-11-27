@@ -129,7 +129,6 @@ export function readStdinLimited({ stream = process.stdin, maxBytes = MAX_STDIN,
       else resolve(value);
     };
     const timer = setTimeout(() => done(new Error('stdin did not close in time')), timeoutMs);
-    timer.unref?.();
     stream.on('data', (c) => {
       total += c.length;
       if (total > maxBytes) done(new Error(`stdin is larger than ${Math.round(maxBytes / 1048576)} MB`));

@@ -46,6 +46,7 @@ export function retrievalMode({ embedConfigured, queryEmbedded, vectorsExist, ha
  * @param {number} [o.limit]
  * @param {object|null} [o.embedder]
  * @param {number} [o.recencyHalfLifeDays]
+ * @param {number} [o.minVectorScore] cosine below this is not a vector candidate
  * @param {(q:string, cands:object[]) => Promise<number[]|null>} [o.rerank]
  * @param {() => number} [o.now]
  */
@@ -69,7 +70,9 @@ export async function hybridSearch(o) {
   if (queryVec) {
     const rows = o.store.vectors(o.projectId, o.embedder.model);
     vectorsExist = rows.length > 0;
-    vectorIds = topK(queryVec, rows, CANDIDATES).map((r) => r.id);
+    vectorIds = topK(queryVec, rows, CANDIDATES)
+      .filter((r) => r.score >= (o.minVectorScore ?? 0.2))
+      .map((r) => r.id);
   }
   const decided = retrievalMode({ embedConfigured: Boolean(o.embedder), queryEmbedded: Boolean(queryVec), vectorsExist, hasTerms: Boolean(match) });
   const lists = decided.mode === 'hybrid' ? [keywordIds, vectorIds] : decided.mode === 'vector' ? [vectorIds] : decided.mode === 'keyword' ? [keywordIds] : [];

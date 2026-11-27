@@ -3,7 +3,7 @@
 // note with its raw event, paged by characters.
 import { estimateTokens } from '../search/tokens.js';
 import { renderValue } from '../events.js';
-import { DATA_NOTICE, noteBlock, openTag, neutral, minute } from './wrap.js';
+import { DATA_NOTICE, INDEX_NOTICE, noteBlock, openTag, neutral, minute } from './wrap.js';
 
 /** Priority for the index: importance, session summaries, failures, and recency. */
 export function indexPriority(n, nowMs) {
@@ -23,7 +23,7 @@ function indexLine(n) {
  * @returns {{text: string, tokens: number, shown: number, total: number}}
  */
 export function buildIndex(candidates, { budget = 250, project = '', total = candidates.length, now = Date.now() } = {}) {
-  const head = `${openTag('engram-index', { project, notes: total })}\n${DATA_NOTICE} Detail on request with the engram search and get tools, or "engram get <id>".`;
+  const head = `${openTag('engram-index', { project, notes: total })}\n${INDEX_NOTICE}`;
   const tail = '</engram-index>';
   const frame = estimateTokens(`${head}\n${tail}`);
   if (candidates.length === 0 || frame + 8 > budget) return { text: '', tokens: 0, shown: 0, total };

@@ -39,11 +39,13 @@ const PATTERNS = [
   // JSON or JS object: "api_key": "value"
   ['secret_field', new RegExp(String.raw`(["'](?:${NAME})["']\s*:\s*["'])([^"'\n]{1,2000})(["'])`, 'gi'), (m, a, v, c) => (isRedacted(v) ? m : `${a}${R('secret_field')}${c}`)],
   // .env, shell, YAML, INI: NAME=value, export NAME=value, name: value
-  ['env_assignment', new RegExp(String.raw`^(\s*(?:export\s+|set\s+)?(?:${NAME})\s*[=:]\s*)(\S.*)$`, 'gim'), (m, a, v) => (isRedacted(v) || /^["']?\s*["']?$/.test(v) ? m : `${a}${R('env_assignment')}`)],
+  ['env_assignment', new RegExp(String.raw`^([ \t]*(?:export[ \t]+|set[ \t]+)?(?:${NAME})[ \t]*[=:][ \t]*)(\S[^\r\n]*)$`, 'gim'), (m, a, v) => (isRedacted(v) || /^["']?\s*["']?$/.test(v) ? m : `${a}${R('env_assignment')}`)],
+  // NAME=value inside a line: `cd x && GITHUB_TOKEN=abc npm publish`, `?password=abc`.
+  ['inline_assignment', new RegExp(String.raw`(^|[\s;&|?(])((?:${NAME})=)("[^"\r\n]*"|'[^'\r\n]*'|[^\s"';&|)]+)`, 'gi'), (m, pre, a, v) => (isRedacted(v) || /^["']{2}$/.test(v) ? m : `${pre}${a}${R('inline_assignment')}`)],
 ];
 
 function isRedacted(v) {
-  return /^\s*["']?\[REDACTED:[a-z_]+\]/.test(v);
+  return /\[REDACTED:[a-z_]+\]/.test(v);
 }
 
 /**

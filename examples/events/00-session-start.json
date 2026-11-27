@@ -1,0 +1,6 @@
+{
+  "hook_event_name": "SessionStart",
+  "session_id": "example-session-1",
+  "cwd": ".",
+  "source": "startup"
+}
