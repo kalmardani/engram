@@ -410,7 +410,9 @@ function createStore(db, { file, sqliteVersion }) {
     sessionsToSummarize(nowMs, idleMs = 6 * 3_600_000, limit = 10) {
       return q(
         `SELECT s.id, s.project_id, s.session_key, s.started_at, s.last_at, s.ended_at FROM sessions s
-         WHERE s.summarized = 0 AND (s.ended_at IS NOT NULL OR s.last_at < ?) ORDER BY s.id LIMIT ?`,
+         WHERE s.summarized = 0 AND (s.ended_at IS NOT NULL OR s.last_at < ?)
+           AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id = s.id AND e.status = 'pending' AND e.attempts < 3)
+         ORDER BY s.id LIMIT ?`,
       )
         .all(iso(nowMs - idleMs), limit)
         .map((r) => ({ id: Number(r.id), projectId: r.project_id, sessionKey: r.session_key, startedAt: r.started_at, lastAt: r.last_at, endedAt: r.ended_at }));

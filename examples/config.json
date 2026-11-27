@@ -1,0 +1,10 @@
+{
+  "provider": "claude-cli",
+  "compress": "background",
+  "compress_min_chars": 400,
+  "embed_base_url": "http://127.0.0.1:11434/v1",
+  "embed_model": "nomic-embed-text",
+  "max_age_days": 90,
+  "index_budget_tokens": 250,
+  "skip_tools": ["TodoWrite"]
+}

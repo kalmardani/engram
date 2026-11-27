@@ -99,7 +99,7 @@ test('instruction like text is flagged, ordinary text is not', () => {
 test('token estimate errs high and is monotonic', () => {
   assert.equal(estimateTokens(''), 0);
   const hw = estimateTokens('hello world');
-  assert.ok(hw >= 2 && hw <= 4, `hello world ${hw}`);
+  assert.ok(hw >= 2 && hw <= 6, `hello world ${hw}`);
   assert.ok(estimateTokens('const x = estimateTokens(text);') >= 9);
   assert.ok(estimateTokens('árvíztűrő tükörfúrógép') >= 12, 'non ASCII letters count one each');
   const a = estimateTokens('a b c');

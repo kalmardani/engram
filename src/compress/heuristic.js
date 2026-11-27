@@ -67,7 +67,11 @@ function outcomeOf(output, isError) {
 /** @returns note fields without ids */
 export function heuristicToolNote({ tool, input, output, isError }) {
   const arg = oneLine(primaryArg(input));
-  const shellOut = output && typeof output === 'object' && typeof output.stdout === 'string' ? [output.stdout, output.stderr].filter(Boolean).join('\n') : null;
+  let shellOut = null;
+  if (output && typeof output === 'object') {
+    if (typeof output.stdout === 'string') shellOut = [output.stdout, output.stderr].filter(Boolean).join('\n');
+    else if (typeof output.file?.content === 'string') shellOut = output.file.content;
+  }
   const outText = oneLine(shellOut ?? renderValue(output));
   const outcome = outcomeOf(output, isError);
   const title = cut(`${tool}${arg ? ` ${arg}` : ''}`, 120);
@@ -111,7 +115,7 @@ export function heuristicSessionNote(notes, { startedAt, lastAt }) {
     kind: 'session',
     title: cut(`Session ${day}: ${notes.length} tool call${notes.length === 1 ? '' : 's'}${failures ? `, ${failures} failed` : ''}`, 120),
     body: cut(top.map((n) => n.title).join('; '), 400),
-    files: [...new Set(notes.flatMap((n) => n.files))].slice(0, 20),
+    files: [...new Set(notes.flatMap((n) => n.files))].slice(0, 10),
     decisions: [],
     tags,
     outcome: failures ? 'partial' : 'unknown',

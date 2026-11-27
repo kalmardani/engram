@@ -1,7 +1,9 @@
 // Token estimate without a tokenizer. It splits text into word pieces, digit
-// runs and single symbols and errs on the high side, so a budget measured with
-// it holds for real tokenizers on English text and code. The smoke test in
-// DEVELOPER.md compares it with counts a real model reported.
+// runs and single symbols, then adds a margin. The margin comes from the smoke
+// test in DEVELOPER.md: without it the count was 15 to 17 percent below what a
+// real model reported, with it the estimate is a few percent above, so a budget
+// measured with it holds.
+export const MARGIN = 1.2;
 const PIECE = /[A-Za-z]+|[0-9]+|\s+|[^\sA-Za-z0-9]/g;
 
 export function estimateTokens(text) {
@@ -23,5 +25,5 @@ export function estimateTokens(text) {
       n += 1;
     }
   }
-  return n;
+  return Math.ceil(n * MARGIN);
 }

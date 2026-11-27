@@ -115,7 +115,7 @@ export async function summarizeWithModel(provider, notes) {
   parts.push('Return the JSON object now.');
   const r = await callValidated(provider, { system: loadPrompt(SUMMARY_PROMPT), user: parts.join('\n\n') }, validateSummary);
   const s = r.value.value;
-  return { kind: 'session', title: s.title, body: s.did, files: [...new Set(notes.flatMap((n) => n.files))].slice(0, 20), decisions: s.decisions, tags: s.tags, outcome: s.outcome, importance: 2, source: 'model', model: r.model, promptVersion: SUMMARY_PROMPT };
+  return { kind: 'session', title: s.title, body: s.did, files: [...new Set(notes.flatMap((n) => n.files))].slice(0, 10), decisions: s.decisions, tags: s.tags, outcome: s.outcome, importance: 2, source: 'model', model: r.model, promptVersion: SUMMARY_PROMPT };
 }
 
 /** Ordered subset of candidate ids, or throws. */

@@ -260,7 +260,7 @@ export async function openEngram(o = {}) {
 
     stats({ dir, allProjects = false } = {}) {
       const project = projectFor(dir);
-      return { project, ...store.stats(allProjects ? null : project.id) };
+      return { project, ...store.stats(allProjects ? null : project.id), workerRunning: Boolean(store.leaseHeld(LEASE, now())) };
     },
 
     close() {

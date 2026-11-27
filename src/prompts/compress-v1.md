@@ -9,9 +9,9 @@ Rules for the content.
 Fields of each note.
 - event: the number of the event from its block header.
 - title: at most 120 characters, says what happened, for example "Ran node --test, 3 of 42 tests failed in store.test.js".
-- did: at most 400 characters, what was done and what came out of it.
-- files: paths that were read, written or named as relevant, at most 20.
-- decisions: facts established or choices made that later work depends on, at most 5, each at most 200 characters. Empty when there are none.
+- did: at most 300 characters, what was done and what came out of it. Keep it to the facts a later session needs.
+- files: the paths that matter most for later work, at most 8. Do not list every file an output happens to mention.
+- decisions: at most 3 facts established or choices made that later work depends on, each at most 200 characters. Most events have none; then the list is empty. Settings and counts that are only shown in the output are not decisions.
 - outcome: success, failure, partial or unknown.
 - tags: at most 8 lowercase tags made of letters, digits, dot, underscore or hyphen.
 - importance: 3 for decisions, root causes, failures with their cause and facts that will matter later; 2 for normal work; 1 for routine reads and listings.
