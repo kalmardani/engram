@@ -1,0 +1,39 @@
+{
+  "name": "engram",
+  "version": "0.1.0",
+  "description": "Memory across sessions for coding agents and other agent loops. Records lifecycle events through hooks, compresses tool output into short notes, finds them again with hybrid search, and hands the agent a small index at session start.",
+  "type": "module",
+  "bin": {
+    "engram": "bin/engram.js"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "license": "MIT",
+  "author": "Kalmár Dániel",
+  "repository": "github:kalmardani/engram",
+  "files": [
+    "bin/",
+    "src/",
+    "examples/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "agent",
+    "memory",
+    "hooks",
+    "mcp",
+    "sqlite",
+    "fts5",
+    "rag"
+  ]
+}
