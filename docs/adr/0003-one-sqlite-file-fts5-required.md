@@ -26,5 +26,5 @@ need the flag.
 
 ## Confirmation
 `test/store.test.js` covers isolation between two projects, cascades, retention and the file mode.
-`test/sqlite.test.js` checks the FTS5 message with a stand in module and, on a Node without FTS5,
-with the real one (the Node 22.5.1 CI job).
+`test/store.test.js` checks the FTS5 message with a stand in module, and `test/hook.test.js`, on a Node without FTS5,
+checks it with the real runtime (the Node 22.5.1 CI job).

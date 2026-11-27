@@ -22,4 +22,4 @@ keyword only.
 
 ## Confirmation
 `test/hybrid.test.js` checks the fusion arithmetic against a hand computed trace, the recency
-weight, the mode decision table and a small retrieval eval with recall at 5.
+weight, the mode decision table and a small retrieval eval with recall at 3.

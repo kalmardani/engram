@@ -109,17 +109,18 @@ One SQLite file per user, `node:sqlite`, WAL mode, foreign keys on.
 meta      key TEXT PK, value TEXT NOT NULL              schema_version, last_prune
 projects  id TEXT PK (16 hex of sha256 of the path), path TEXT NOT NULL UNIQUE, created_at
 sessions  id INTEGER PK, project_id FK, session_key TEXT NOT NULL (agent session id),
-          started_at, ended_at NULL, source NULL, summarized INTEGER 0/1,
+          started_at, last_at, ended_at NULL, source NULL, summarized INTEGER 0/1,
           UNIQUE (project_id, session_key)
 events    id INTEGER PK, project_id FK, session_id FK ON DELETE CASCADE,
           kind CHECK IN ('tool','prompt'), tool NULL, at TEXT NOT NULL,
           hash TEXT NOT NULL (sha256 of tool, input and output after redaction),
           raw BLOB NOT NULL (gzip of the redacted event JSON, capped at 256 KiB before gzip),
           raw_chars INTEGER, raw_tokens INTEGER (estimate), seen INTEGER DEFAULT 1,
-          status CHECK IN ('pending','done','failed'), attempts INTEGER, redactions INTEGER
+          status CHECK IN ('pending','done','failed'), attempts INTEGER, redactions INTEGER,
+          flagged INTEGER 0/1 (instruction like text in the raw event)
 notes     id INTEGER PK, project_id FK, session_id FK ON DELETE CASCADE,
           event_id FK UNIQUE NULL ON DELETE CASCADE,
-          kind CHECK IN ('tool','prompt','session'), at TEXT NOT NULL,
+          kind CHECK IN ('tool','prompt','session'), at TEXT NOT NULL, tool NULL,
           title TEXT NOT NULL (1..120), body TEXT NOT NULL (what was done, 0..400),
           files, decisions, tags TEXT NOT NULL (JSON arrays, capped),
           outcome CHECK IN ('success','failure','partial','unknown'),
@@ -290,7 +291,7 @@ lease.
 | 9 | no | no | yes | background | any | yes | heuristic note, pending, the running worker picks it up |
 
 The code lives in `src/decide.js` as one function whose cases mirror the rows, and
-`test/decide.test.js` has one case per row.
+the decision table test in `test/events.test.js` has one case per row.
 
 ### Decision table, retrieval mode
 
@@ -302,3 +303,206 @@ The code lives in `src/decide.js` as one function whose cases mirror the rows, a
 | yes | yes | yes | yes | hybrid (RRF) |
 | yes | yes | yes | no | vector only |
 | any other with no terms | | | no | empty result with the reason |
+
+## Architecture
+
+See `docs/adr/` for the decisions. One process per call (modular monolith, one quantum), one
+SQLite file, one engine object (`src/engram.js`) behind four front ends: the hook, the CLI, the
+MCP server and the JS API. The model is a step that proposes a note; code checks and stores it.
+There is no agent loop and the model never chooses an action.
+
+```
+hook stdin -> normalizeEvent -> redact -> cap -> hash -> decide (table) -> store event + heuristic note
+                                                           |-> spawn worker (lease free) or inline
+worker     -> pending events -> batches per project -> prompt (nonce fences) -> provider
+           -> extract JSON -> schema check (one repair) -> finishNote (flags, caps, tokens) -> replace note
+           -> session summaries -> embeddings -> retention prune
+search     -> ftsQuery (quoted terms) -> FTS5 bm25 in project ┐
+           -> embed query -> cosine over project vectors     ┴-> RRF -> recency -> rerank? -> wrap
+session start -> recent notes -> priority -> budget -> wrap as engram-index
+```
+
+The addendum rules (CLI, MCP, auth dimension, own subscription) follow the sibling design: the
+provider layer and the OAuth client are the same modules, with engram's env names, the recursion
+guard and `--safe-mode` added to the vendor CLI adapters.
+
+## Module map
+
+| Module | Responsibility |
+|---|---|
+| `bin/engram.js` | entry point, re-exec with `--experimental-sqlite` where needed, SQLite warning filter, hook deadline |
+| `src/cli.js` | argument parsing, commands, exit codes, capped stdin with a timeout |
+| `src/engram.js` | the engine: record events, the three levels, forget, work, stats |
+| `src/index.js` | the public JS API |
+| `src/events.js` | the two event shapes, field checks, binary removal, text rendering |
+| `src/redact.js` | secret redaction of strings and JSON values |
+| `src/flags.js` | instruction like text check |
+| `src/decide.js` | the hook decision table |
+| `src/note.js` | the last step before any note is stored |
+| `src/compress/heuristic.js` | deterministic tool, prompt and session notes |
+| `src/compress/model.js`, `src/prompts/*.md` | batching, prompts with nonce fences, model notes, summaries, rerank |
+| `src/compress/schema.js` | closed schema checks of every model answer |
+| `src/worker.js` | the queue worker with its lease, summaries, embeddings, retention |
+| `src/spawn.js` | the detached worker process |
+| `src/store/sqlite.js`, `src/store/store.js` | `node:sqlite`, FTS5 check, schema, every query |
+| `src/search/fts.js`, `vector.js`, `hybrid.js`, `tokens.js` | keyword query, vectors, fusion, token estimate |
+| `src/embed/provider.js` | embedding endpoint and the test embedder |
+| `src/retrieve/wrap.js`, `layers.js` | quoted data wrapper, level 0, 1 and 2 formats |
+| `src/transfer.js` | export and import as JSON lines |
+| `src/doctor.js` | `engram doctor` |
+| `src/settings.js`, `src/paths.js`, `src/log.js` | config file and env, per OS paths and project identity, capped log |
+| `src/model/*.js` | chat providers (openai, anthropic, claude-cli, codex-cli, fake), prompt helpers, empty work dir |
+| `src/auth/*.js` | OAuth client, token cache, OAuth config, vendor CLI status and sign in, auth status |
+| `src/mcp/server.js` | MCP stdio server with five tools |
+| `src/http.js`, `src/proc.js`, `src/sanitize.js` | fetch with timeout and retries, child processes, terminal safe text |
+
+The import graph has no cycles. `cli`, `mcp/server` and `index` import `engram`, `engram` imports
+the steps, the steps import `store`, `http` and `proc`. Nothing imports `cli`.
+
+What stays in code and what goes to the model.
+
+| Code | Model |
+|---|---|
+| what is stored, redaction, caps, duplicates, which events go to the model | the wording of a note: title, what was done, files, decisions, tags, importance |
+| the schema, the flag, the token budget, the project filter | the session summary text |
+| keyword and vector ranking, fusion, recency | an optional reorder of the top 20 candidates |
+
+## How to test
+
+```
+node --test
+```
+
+92 tests, no network, no secrets. They use in memory and temp file databases, the `fake` chat
+adapter, a deterministic test embedder, local fake HTTP servers on 127.0.0.1 for the chat,
+embedding and OAuth endpoints, a fake process runner for the vendor CLIs, and real child processes
+of `bin/engram.js` for the hook. Storage tests skip on a Node without FTS5, and one test then checks
+the clear failure instead. The secrets fixture is assembled at run time so that no key shape sits in
+the repository.
+
+The CI matrix runs Node 22 and 24 on Ubuntu, macOS and Windows, plus a job on Node 22.5.1 (the
+engines floor) that runs the suite and checks that `engram doctor` exits 3 with the FTS5 message.
+
+Manual runs:
+
+```
+node examples/smoke.js                                   # heuristic notes, no model
+node examples/smoke.js --provider claude-cli --measure   # model notes and real token counts
+node examples/agent-loop.js                              # the JS API in a tiny loop
+```
+
+## Desk check
+
+Trace table for the level 0 budget (`buildIndex`). The values come from running the code. Three
+candidates at 2026-11-27 12:00 UTC: #1 "Read README.md" (importance 1, 1 hour old), #2 "node --test
+failed in store.test.js" (importance 2, failure, 30 hours old), #3 "Decided to keep vectors as
+float32 BLOBs" (importance 3, 200 hours old). Priorities 2.99, 4.27, 3.88; line costs 13, 23 and 22
+estimated tokens (#2 a little more with its "(failed)" mark). The frame costs 84.
+
+| Budget | Order tried | Picked | Index tokens | Note |
+|---|---|---|---|---|
+| 80 (boundary) | none, the frame alone does not fit | none | 0 | empty string, nothing injected |
+| 100 | #2 does not fit, #3 does not fit, #1 fits | #1 | 96 | the greedy fill takes what fits |
+| 120 | #2 fits | #2 | 111 | |
+| 130 | #2, then #3 does not fit, #1 fits | #2, #1 | 123 | printed newest first |
+| 250 | all fit | #1, #2, #3 | 143 | |
+
+Trace table for reciprocal rank fusion (`rrf`, k = 60), keyword list [7, 3, 9] and vector list
+[3, 5] (boundary cases are an empty input and one empty list).
+
+| Id | Keyword rank | Vector rank | Score | Final rank |
+|---|---|---|---|---|
+| 3 | 2 | 1 | 1/62 + 1/61 = 0.032518 | 1 |
+| 7 | 1 | none | 1/61 = 0.016393 | 2 |
+| 5 | none | 2 | 1/62 = 0.016129 | 3 |
+| 9 | 3 | none | 1/63 = 0.015873 | 4 |
+
+Trace table for one tool event through the hook decision table (provider set, background mode).
+
+| Input | X | D | C | H | Row | Result |
+|---|---|---|---|---|---|---|
+| `mcp__engram__search` call | yes | | | | 1 | nothing stored |
+| `git status`, second time within 24 h | no | yes | | | 2 | `seen` becomes 2 |
+| `pwd` with output `/x` (boundary, under 400 characters) | no | no | no | | 3 | heuristic note, done |
+| git log, 3.6 KB, no worker running | no | no | yes | no | 8 | pending, worker started |
+| the next event while the worker runs | no | no | yes | yes | 9 | pending, no second worker |
+
+Reader pass, in my own words. The hook reads one JSON object, turns it into an event, drops images
+and base64, replaces anything that looks like a secret, and stores the event compressed with a
+plain note that says which tool ran with which argument and how the output began. If the same event
+came in during the last day it only counts it. If the event is big enough and a model is set up, it
+marks the event pending and starts one background worker. The worker sends the pending events of
+one project at a time to the model inside fences, accepts only the fixed note shape, and replaces
+the plain note. Search looks up words in the notes of the current project, optionally adds vector
+neighbours, merges the two lists by rank, and shows each note inside a block that says it is data.
+Session start shows the most useful titles that fit in 250 tokens. The paraphrase matches the
+intent. Three divergences were found during this pass and the tests, and fixed: the `.env` pattern
+took the next line as the value of an empty assignment; a run of short lines was taken for base64
+and dropped; and the worker wrote a session summary before the session's last events had model
+notes (summaries now wait for the session's pending events).
+
+## Verified
+
+- 2026-11-27, macOS (Darwin 24.6, x64), `node --test`: Node 24.22.1 and 22.23.5 passed 91 of 92
+  (the skipped one only runs on a Node without FTS5); Node 22.5.1 passed 68 and skipped 24, the
+  storage tests, with the FTS5 failure test passing.
+- 2026-11-27, FTS5 in the bundled SQLite: Node 22.5.1 (SQLite 3.46.0) no; 22.23.5 (3.54.1),
+  24.16.0 (3.53.0) and 24.22.1 (3.53.4) yes. `engram doctor` on 22.5.1 exits 3 with the message.
+- 2026-11-27 23:36 UTC, real smoke test with the `claude-cli` adapter (claude CLI 2.1.329,
+  subscription sign in, model reported as `claude-fable-5-2`), Node 24.22.1:
+
+  ```
+  node examples/smoke.js --provider claude-cli --measure --keep
+  ```
+
+  Six recorded events went through `engram hook` as child processes (exit 0 each, 166 to 184 ms).
+  The hook started one detached worker, which wrote four model notes in two calls (3 279 in and 328
+  out tokens in 6.9 s for one event, 6 686 in and 863 out tokens in 11.4 s for three events) and a
+  model session summary (8.8 s). One event stayed heuristic because it is under 400 characters.
+  Queue empty, nothing failed. Token sizes, measured by the claude CLI's reported input tokens minus
+  a baseline call: raw tool events 6 404 (estimate 6 562), their notes 1 129 (estimate 1 125), a
+  compression of 5.7 times; session start index 216 (estimate 228, budget 250). The session start
+  hook took 156 ms.
+- The first smoke run of the same day, before two changes, measured raw 6 403, notes 1 770 (3.6
+  times) and an index of 251 tokens against an estimate of 218, which broke the 250 budget. The
+  estimator then got its 1.2 margin and the prompt asks for fewer files and decisions; the numbers
+  above are from the run after those changes.
+- 2026-11-27, real hook contract with the claude CLI: a `claude -p` session with
+  `--settings` registering `engram hook` for SessionStart, run in the smoke project, answered with
+  the note ids of the index it received ("6, 4, 3"). A second session with the Bash tool allowed ran
+  `echo hello-engram`; its PostToolUse and SessionEnd hooks stored the tool call (input `command`,
+  `description`, output `stdout`, `stderr`, `interrupted`, `isImage`, `noOutputExpected`) and a
+  session note.
+- 2026-11-27, `engram mcp` answered initialize, tools/list and tools/call over real stdio.
+- Hook wall time in the test suite on the same machine: 162 to 166 ms for the recorded events,
+  177 ms for a 200 KB event.
+- Small retrieval eval in `test/hybrid.test.js` (8 notes, 8 queries, recall at 3): keyword 0.875,
+  vector 1.0, hybrid 1.0. The vectors come from the deterministic test embedder, so this checks the
+  mechanics of fusion, not the quality of a real embedding model.
+
+## Not verified
+
+- Windows and Linux, and Node 22 on CI. Only macOS ran here; the CI matrix and the Node 22.5.1 job
+  have not run because the repository has no remote yet. Windows specifics that only CI can show:
+  the detached worker with `windowsHide`, path case folding in project ids, and that the database
+  has no POSIX mode there.
+- The first Node 22.x release whose bundled SQLite has FTS5. Only 22.5.1 (no) and 22.23.5 (yes)
+  were checked.
+- A real embedding endpoint, the `openai` and `anthropic` chat adapters against hosted APIs, the
+  `codex-cli` adapter with a real call, model rerank with a real model, and OAuth against a real
+  identity provider. All were tested against local fakes only.
+- The p95 hook latency under parallel hooks and under load. Only single sequential hooks were timed.
+- Search latency and disk use at the sizes in the envelope (tens of thousands of notes).
+- Hook formats of other agent CLIs, and the UserPromptSubmit hook with the real claude CLI.
+- How well real agents respect the quoted data framing. The injection tests check what engram
+  produces, not how a model reacts to it.
+- The `--safe-mode` fallback against a claude CLI that lacks the flag (tested with a fake only).
+
+## Known gaps
+
+- Brute force vector scan; no approximate index.
+- The redactor knows shapes, not meaning. A password in prose passes.
+- Notes are only replaced, never merged: two notes that contradict each other both stay until one
+  is forgotten or expires. A merge step is a candidate for a later version.
+- Pending events wait while no chat provider is configured, and their sessions are not summarised
+  by a model until one is.

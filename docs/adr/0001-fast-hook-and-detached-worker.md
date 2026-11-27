@@ -23,5 +23,5 @@ loops that prefer it, and `off` keeps events pending for a manual `engram work`.
 - Notes are briefly heuristic; a session that starts within seconds of the last one may see them.
 
 ## Confirmation
-`test/decide.test.js` has one case per row of the hook decision table. `test/hook.test.js`
+The decision table test in `test/events.test.js` has one case per row of the hook decision table. `test/hook.test.js`
 checks the deadline, the exit code on garbage input and the lease.
