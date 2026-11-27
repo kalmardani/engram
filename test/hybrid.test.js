@@ -1,4 +1,5 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
+import { openDatabaseFiles } from '../src/store/store.js';
 import assert from 'node:assert/strict';
 import { rrf, recencyWeight, retrievalMode, hybridSearch } from '../src/search/hybrid.js';
 import { ftsQuery } from '../src/search/fts.js';
@@ -103,3 +104,5 @@ test('small retrieval eval: recall at 3 for keyword, vector and hybrid', { skip:
   assert.ok(keyword >= 0.75, `keyword recall ${keyword}`);
   store.close();
 });
+
+after(() => assert.deepEqual(openDatabaseFiles(), [], 'every database handle is closed'));

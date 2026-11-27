@@ -1,4 +1,5 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
+import { openDatabaseFiles } from '../src/store/store.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -98,3 +99,5 @@ test('secrets never reach the database file, the FTS index, the model prompt, th
     rm(base);
   }
 });
+
+after(() => assert.deepEqual(openDatabaseFiles(), [], 'every database handle is closed'));

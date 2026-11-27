@@ -373,11 +373,12 @@ What stays in code and what goes to the model.
 node --test
 ```
 
-92 tests, no network, no secrets. They use in memory and temp file databases, the `fake` chat
+94 tests, no network, no secrets. They use in memory and temp file databases, the `fake` chat
 adapter, a deterministic test embedder, local fake HTTP servers on 127.0.0.1 for the chat,
 embedding and OAuth endpoints, a fake process runner for the vendor CLIs, and real child processes
 of `bin/engram.js` for the hook. Storage tests skip on a Node without FTS5, and one test then checks
-the clear failure instead. The secrets fixture is assembled at run time so that no key shape sits in
+the clear failure instead. Every test file that touches a database asserts at the end that no
+database handle is left open, because Windows cannot delete an open file. The secrets fixture is assembled at run time so that no key shape sits in
 the repository.
 
 The CI matrix runs Node 22 and 24 on Ubuntu, macOS and Windows, plus a job on Node 22.5.1 (the
@@ -443,6 +444,9 @@ notes (summaries now wait for the session's pending events).
 
 ## Verified
 
+- 2026-11-28, after the Windows fixes below, macOS: Node 24.22.1, 22.23.5 and 22.16.0 passed 93 of 94
+  (one skipped), Node 22.5.1 passed 69 and skipped 25. The parallel hook test (eight hooks on one
+  file) passed three runs in a row.
 - 2026-11-27, macOS (Darwin 24.6, x64), `node --test`: Node 24.22.1 and 22.23.5 passed 91 of 92
   (the skipped one only runs on a Node without FTS5); Node 22.5.1 passed 68 and skipped 24, the
   storage tests, with the FTS5 failure test passing.
@@ -497,6 +501,30 @@ notes (summaries now wait for the session's pending events).
 - How well real agents respect the quoted data framing. The injection tests check what engram
   produces, not how a model reacts to it.
 - The `--safe-mode` fallback against a claude CLI that lacks the flag (tested with a fake only).
+
+## Windows fixes after CI run 1 (2026-11-28)
+
+CI run 1 failed on Windows (Node 22 and 24) with EPERM when a test removed its temp folder, and with
+`SQLITE_BUSY` (errcode 5). Linux and macOS passed. Causes and fixes.
+
+- `openEngram` opened the database before it resolved the provider settings, so a bad setting (the
+  usage test with `ENGRAM_PROVIDER=nope`) threw with the file still open. All configuration is now
+  resolved before the database opens. `engram doctor` closes its store in a `finally`.
+- A detached worker could still hold the file after it released its lease. The worker now logs
+  "worker exited" after it closed the database, and the test waits for that line. Test cleanup
+  retries 20 times at 100 ms.
+- Concurrency in the product. The busy timeout (now 5 s) is the first statement after open. Every
+  statement and every write transaction goes through `retryBusy`, which runs it again with backoff
+  (50 ms doubling to 800 ms, 7 tries) on SQLITE_BUSY or SQLITE_LOCKED, including the cases where
+  SQLite returns BUSY without waiting. A transaction that meets BUSY is rolled back and run again as
+  a whole. WAL is switched on only when the file is not in WAL mode yet, and the schema DDL runs only
+  for a new or older file, inside one write transaction, so opening an existing database takes no
+  write lock.
+- New tests. Eight hook processes in parallel on one file must store eight notes with no error in
+  the log, a unit test covers the retry rules, and the open handle check above.
+
+Not verified: these fixes on Windows itself. They target what the CI log reported; the next CI run
+is the check.
 
 ## Known gaps
 

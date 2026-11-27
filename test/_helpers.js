@@ -33,7 +33,7 @@ export function tmpDir(prefix = 'engram-test-') {
 }
 
 export function rm(dir) {
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
 
 /** A project directory with a .git folder, so it is its own project root. */
@@ -63,6 +63,16 @@ export async function testEngram({ cwd, provider = null, embedder = null, env = 
     spawnWorker: () => spawned.push(Date.now()),
   });
   return { engram, spawned, base: b };
+}
+
+/** Wait until a detached worker logged its exit (its database handle is closed by then). */
+export async function waitForWorkerExit(logFile, timeoutMs = 20_000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (fs.existsSync(logFile) && fs.readFileSync(logFile, 'utf8').includes('"msg":"worker exited"')) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
 }
 
 export function readEvent(name) {

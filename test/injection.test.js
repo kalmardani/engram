@@ -1,7 +1,8 @@
 // Memory poisoning. Tool output carries instructions, a forged closing tag, a
 // markdown image that would exfiltrate on render, and ANSI sequences. The fake
 // model is scripted to obey the injection as far as the schema lets it.
-import test from 'node:test';
+import test, { after } from 'node:test';
+import { openDatabaseFiles } from '../src/store/store.js';
 import assert from 'node:assert/strict';
 import { createFakeAdapter } from '../src/model/fake.js';
 import { recordingRunner } from '../src/proc.js';
@@ -86,3 +87,5 @@ test('engram does not record its own MCP tool calls', opts, async () => {
     rm(base);
   }
 });
+
+after(() => assert.deepEqual(openDatabaseFiles(), [], 'every database handle is closed'));

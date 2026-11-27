@@ -16,6 +16,9 @@ The format follows Keep a Changelog, and the project uses semantic versioning. V
 - Heuristic notes at once, model notes from a detached worker with a lease, in batches per project,
   with a versioned prompt, a closed schema, one repair round and fail closed behaviour; session
   summaries; `ENGRAM_COMPRESS` with `background`, `inline` and `off`.
+- Robust concurrent access to the SQLite file: a 5 s busy timeout, retries with backoff on
+  SQLITE_BUSY and SQLITE_LOCKED for every statement and transaction, no write lock when an existing
+  file is opened, and no file handle left open after a configuration error.
 - One `node:sqlite` file with FTS5 keyword search (checked at open time, with a clear message when
   FTS5 is missing), float32 vectors from any OpenAI compatible `/embeddings` endpoint, cosine
   similarity, reciprocal rank fusion, optional recency weight and optional model rerank.

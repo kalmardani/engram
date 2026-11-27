@@ -8,6 +8,41 @@ import { loadSqlite, checkFts5, StorageError, sqliteMissingMessage } from './sql
 import { toBlob, fromBlob } from '../search/vector.js';
 
 export const SCHEMA_VERSION = 1;
+export const BUSY_TIMEOUT_MS = 5000;
+
+/** SQLITE_BUSY (5) or SQLITE_LOCKED (6), including their extended codes. */
+export function isBusy(err) {
+  if (!err) return false;
+  const code = typeof err.errcode === 'number' ? err.errcode & 0xff : null;
+  return code === 5 || code === 6 || /database is locked|database table is locked|SQLITE_BUSY/i.test(String(err.message));
+}
+
+const openFiles = new Set();
+/** Paths of database files this process has open. Tests use it to find leaked handles. */
+export function openDatabaseFiles() {
+  return [...openFiles];
+}
+
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+function sleepSync(ms) {
+  Atomics.wait(sleeper, 0, 0, ms);
+}
+
+/**
+ * Run a synchronous SQLite step again when another process holds the lock past
+ * the busy timeout, or when SQLite returns BUSY without waiting (WAL snapshot
+ * upgrades, recovery). Backoff 50 ms doubling to 800 ms, at most 7 tries.
+ */
+export function retryBusy(fn, { tries = 7, sleep = sleepSync } = {}) {
+  for (let i = 0; ; i++) {
+    try {
+      return fn();
+    } catch (err) {
+      if (!isBusy(err) || i >= tries - 1) throw err;
+      sleep(Math.min(800, 50 * 2 ** i) + Math.floor(Math.random() * 25));
+    }
+  }
+}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -156,43 +191,80 @@ export async function openStore(file, { sqlite } = {}) {
   const db = new mod.DatabaseSync(file);
   let info;
   try {
+    // The busy timeout comes first: every later statement may meet a lock held
+    // by a hook or the worker in another process.
+    db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}; PRAGMA foreign_keys = ON;`);
     info = checkFts5(db);
-    db.exec('PRAGMA busy_timeout = 3000; PRAGMA foreign_keys = ON;');
-    if (!memory) db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
-    db.exec(SCHEMA);
-    const v = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get();
-    if (!v) db.prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?)").run(String(SCHEMA_VERSION));
-    else if (Number(v.value) > SCHEMA_VERSION) throw new StorageError(`the database was written by a newer engram (schema ${v.value}); upgrade engram`);
+    if (!memory) {
+      const mode = retryBusy(() => db.prepare('PRAGMA journal_mode').get());
+      if (String(Object.values(mode)[0]).toLowerCase() !== 'wal') retryBusy(() => db.exec('PRAGMA journal_mode = WAL'));
+      db.exec('PRAGMA synchronous = NORMAL;');
+    }
+    const hasMeta = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get();
+    const v = hasMeta ? db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() : null;
+    if (v && Number(v.value) > SCHEMA_VERSION) throw new StorageError(`the database was written by a newer engram (schema ${v.value}); upgrade engram`);
+    if (!v || Number(v.value) < SCHEMA_VERSION) {
+      // Only a new or older file runs DDL, inside one write transaction.
+      retryBusy(() => {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          db.exec(SCHEMA);
+          db.prepare("INSERT INTO meta(key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(SCHEMA_VERSION));
+          db.exec('COMMIT');
+        } catch (err) {
+          try {
+            db.exec('ROLLBACK');
+          } catch {}
+          throw err;
+        }
+      });
+    }
   } catch (err) {
     db.close();
     throw err;
   }
+  if (!memory) openFiles.add(file);
   return createStore(db, { file, sqliteVersion: info.sqliteVersion });
 }
 
 function createStore(db, { file, sqliteVersion }) {
   const st = new Map();
+  // Every statement runs through retryBusy, so a lock held by another
+  // process (a hook, the worker, the CLI) delays a call instead of failing it.
   const q = (sql) => {
     let s = st.get(sql);
     if (!s) {
-      s = db.prepare(sql);
+      const raw = db.prepare(sql);
+      s = {
+        run: (...a) => (inTx ? raw.run(...a) : retryBusy(() => raw.run(...a))),
+        get: (...a) => (inTx ? raw.get(...a) : retryBusy(() => raw.get(...a))),
+        all: (...a) => (inTx ? raw.all(...a) : retryBusy(() => raw.all(...a))),
+      };
       st.set(sql, s);
     }
     return s;
   };
+  let inTx = false;
 
+  /** One write transaction. On BUSY the whole transaction is rolled back and run again. */
   function tx(fn) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const r = fn();
-      db.exec('COMMIT');
-      return r;
-    } catch (err) {
+    if (inTx) return fn();
+    return retryBusy(() => {
+      db.exec('BEGIN IMMEDIATE');
+      inTx = true;
       try {
-        db.exec('ROLLBACK');
-      } catch {}
-      throw err;
-    }
+        const r = fn();
+        db.exec('COMMIT');
+        return r;
+      } catch (err) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {}
+        throw err;
+      } finally {
+        inTx = false;
+      }
+    });
   }
 
   const store = {
@@ -594,6 +666,7 @@ function createStore(db, { file, sqliteVersion }) {
     close() {
       st.clear();
       db.close();
+      openFiles.delete(file);
     },
   };
 

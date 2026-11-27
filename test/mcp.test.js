@@ -1,4 +1,5 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
+import { openDatabaseFiles } from '../src/store/store.js';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { createMcpHandler, startMcpServer, TOOLS, PROTOCOL_VERSIONS } from '../src/mcp/server.js';
@@ -107,3 +108,5 @@ test('the stdio loop answers line by line and survives bad JSON', opts, async ()
     s.done();
   }
 });
+
+after(() => assert.deepEqual(openDatabaseFiles(), [], 'every database handle is closed'));

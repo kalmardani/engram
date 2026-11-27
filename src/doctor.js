@@ -92,6 +92,17 @@ export async function runDoctor({ env: baseEnv = process.env, runner, sqlite } =
   }
 
   if (store) {
+    try {
+      queueChecks(store, add, providerCfg, embedCfg);
+    } finally {
+      store.close();
+    }
+  }
+  return { checks, ok: !checks.some((c) => c.level === 'fail') };
+}
+
+function queueChecks(store, add, providerCfg, embedCfg) {
+  {
     const c = store.counts();
     const lease = store.leaseHeld(LEASE);
     const level = c.failed > 0 || (c.pending > 0 && providerCfg?.provider === 'none') ? 'warn' : 'ok';
@@ -102,9 +113,7 @@ export async function runDoctor({ env: baseEnv = process.env, runner, sqlite } =
       const have = store.vectorStats().filter((v) => v.model === id).reduce((a, v) => a + v.count, 0);
       add('vectors', have < c.notes ? 'warn' : 'ok', `${have} of ${c.notes} notes have a vector for ${id}${have < c.notes ? ', run "engram work"' : ''}`);
     }
-    store.close();
   }
-  return { checks, ok: !checks.some((c) => c.level === 'fail') };
 }
 
 export function renderDoctor(r) {

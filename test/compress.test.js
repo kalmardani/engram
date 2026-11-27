@@ -1,4 +1,5 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
+import { openDatabaseFiles } from '../src/store/store.js';
 import assert from 'node:assert/strict';
 import { createFakeAdapter } from '../src/model/fake.js';
 import { packBatches, buildCompressPrompt, eventText, compressBatch, rerankWithModel, BATCH_EVENTS, PER_EVENT_CHARS } from '../src/compress/model.js';
@@ -163,3 +164,5 @@ test('search with rerank falls back to the fused order when the model fails', { 
     rm(base);
   }
 });
+
+after(() => assert.deepEqual(openDatabaseFiles(), [], 'every database handle is closed'));

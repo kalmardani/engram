@@ -1,8 +1,9 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
+import { openDatabaseFiles } from '../src/store/store.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { openStore } from '../src/store/store.js';
+import { openStore, retryBusy, isBusy } from '../src/store/store.js';
 import { checkFts5, fts5MissingMessage } from '../src/store/sqlite.js';
 import { exportLines, importText } from '../src/transfer.js';
 import { pruneIfDue } from '../src/worker.js';
@@ -166,8 +167,27 @@ test('a newer schema is refused, the lease admits one holder', opts, async () =>
   }
 });
 
+test('SQLITE_BUSY is retried with backoff, other errors are not', () => {
+  const busy = Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errcode: 5 });
+  const snapshot = Object.assign(new Error('x'), { code: 'ERR_SQLITE_ERROR', errcode: 517 });
+  assert.ok(isBusy(busy) && isBusy(snapshot) && !isBusy(new Error('no such table')));
+  const waits = [];
+  let n = 0;
+  assert.equal(retryBusy(() => (++n < 3 ? (() => { throw busy; })() : 'ok'), { sleep: (ms) => waits.push(ms) }), 'ok');
+  assert.equal(waits.length, 2);
+  assert.ok(waits[1] > waits[0]);
+  let m = 0;
+  assert.throws(() => retryBusy(() => { m++; throw busy; }, { tries: 4, sleep: () => {} }), /locked/);
+  assert.equal(m, 4);
+  let k = 0;
+  assert.throws(() => retryBusy(() => { k++; throw new Error('constraint'); }, { sleep: () => {} }), /constraint/);
+  assert.equal(k, 1);
+});
+
 test('FTS5 check gives the fix when the module is missing', () => {
   const fake = { prepare: () => ({ get: () => ({ v: '3.46.0' }) }), exec: () => { throw new Error('no such module: fts5'); } };
   assert.throws(() => checkFts5(fake, '22.5.1'), (err) => err.name === 'StorageError' && err.message === fts5MissingMessage('3.46.0', '22.5.1'));
   assert.match(fts5MissingMessage('3.46.0', '22.5.1'), /Node 22\.5\.1 has no FTS5 module.*Use Node 22\.16 or newer/);
 });
+
+after(() => assert.deepEqual(openDatabaseFiles(), [], 'every database handle is closed'));

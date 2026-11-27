@@ -42,14 +42,14 @@ jobs:
           node-version: 22.16.0
       - run: node --version
       - run: node --test
-      - name: storage reports the missing FTS5 module
+      - name: storage works on the floor release
         shell: bash
         run: |
           set +e
           node bin/engram.js doctor > doctor.txt
           code=$?
           cat doctor.txt
-          test "$code" -eq 3 && grep -q "no FTS5 module" doctor.txt
+          test "$code" -ne 3 && ! grep -q "no FTS5 module" doctor.txt
         env:
           ENGRAM_DATA_DIR: ${{ runner.temp }}/engram-data
           ENGRAM_CONFIG_DIR: ${{ runner.temp }}/engram-config

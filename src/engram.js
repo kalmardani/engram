@@ -67,8 +67,9 @@ export async function openEngram(o = {}) {
   const env = settings.env;
   const options = readOptions(env);
   const cwd = o.cwd ?? process.cwd();
-  const store = o.store ?? (await openStore(dbPath(env)));
-  const log = o.log ?? (o.store ? nullLog : createLog(env));
+  // Every configuration error is raised before the database is opened, so a
+  // bad setting never leaves a file handle behind (Windows cannot delete an
+  // open file).
   let providerCfg = null;
   let provider;
   if (o.provider !== undefined) provider = o.provider;
@@ -79,6 +80,8 @@ export async function openEngram(o = {}) {
   let embedder;
   if (o.embedder !== undefined) embedder = o.embedder;
   else embedder = createEmbedder(resolveEmbedConfig(env), { env, fetch: o.fetch });
+  const store = o.store ?? (await openStore(dbPath(env)));
+  const log = o.log ?? (o.store ? nullLog : createLog(env));
   const spawnWorker = o.spawnWorker ?? (() => spawnDetachedWorker(baseEnv));
   const now = o.now ?? Date.now;
 

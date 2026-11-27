@@ -326,6 +326,8 @@ async function cmdWork(values, io) {
     return EXIT.ok;
   } finally {
     engram.close();
+    // The last line a worker writes, after its database handle is closed.
+    engram.log.write('info', 'worker exited', { pid: process.pid });
   }
 }
 

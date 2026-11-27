@@ -1,11 +1,12 @@
 // The hook as the agent CLI runs it: a child process with JSON on stdin.
-import test from 'node:test';
+import test, { after } from 'node:test';
+import { openDatabaseFiles } from '../src/store/store.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { openStore } from '../src/store/store.js';
-import { BIN, tmpDir, rm, makeProject, isolatedEnv, needsFts5, hasFts5, readEvent } from './_helpers.js';
+import { BIN, tmpDir, rm, makeProject, isolatedEnv, needsFts5, hasFts5, readEvent, waitForWorkerExit } from './_helpers.js';
 
 function runHook(args, { input, env, keepOpen = false, timeoutMs = 20_000 }) {
   return new Promise((resolve, reject) => {
@@ -96,6 +97,27 @@ test('recorded events through the hook, then session start returns the index as 
   }
 });
 
+test('eight hooks in parallel on one database all land (busy timeout and retries)', { skip: needsFts5 }, async () => {
+  const base = tmpDir();
+  try {
+    const p = makeProject(base, 'proj');
+    const env = isolatedEnv(base);
+    const runs = Array.from({ length: 8 }, (_, i) =>
+      runHook(['hook'], { input: JSON.stringify({ hook_event_name: 'PostToolUse', session_id: `par-${i % 2}`, cwd: p, tool_name: 'Bash', tool_input: { command: `echo ${i}` }, tool_response: { stdout: `line ${i}\n`.repeat(50) } }), env }),
+    );
+    const results = await Promise.all(runs);
+    assert.ok(results.every((r) => r.code === 0));
+    const store = await openStore(path.join(env.ENGRAM_DATA_DIR, 'engram.sqlite'));
+    const c = store.counts();
+    store.close();
+    const log = fs.existsSync(env.ENGRAM_LOG) ? fs.readFileSync(env.ENGRAM_LOG, 'utf8') : '';
+    assert.equal(c.notes, 8, `notes ${c.notes}, log: ${log.slice(0, 500)}`);
+    assert.doesNotMatch(log, /"level":"error"/);
+  } finally {
+    rm(base);
+  }
+});
+
 test('background mode: the hook starts a detached worker that writes the model note', { skip: needsFts5 }, async () => {
   const base = tmpDir();
   try {
@@ -117,6 +139,7 @@ test('background mode: the hook starts a detached worker that writes the model n
     }
     assert.equal(note?.source, 'model');
     assert.equal(note.title, 'Listed the last two commits');
+    assert.ok(await waitForWorkerExit(env.ENGRAM_LOG), 'the worker exited and closed its database');
   } finally {
     rm(base);
   }
@@ -132,3 +155,5 @@ test('on a Node without FTS5 the CLI says so and exits 3', { skip: hasFts5 ? 'th
     rm(base);
   }
 });
+
+after(() => assert.deepEqual(openDatabaseFiles(), [], 'every database handle is closed'));

@@ -18,6 +18,10 @@ L2 normalised at write time, scanned brute force per project with the embedding 
 each vector. The entry point re-executes itself with `--experimental-sqlite` on Node versions that
 need the flag.
 
+Hooks, the worker and the CLI are separate processes on the same file. The busy timeout is the
+first statement after open, and every statement and write transaction is retried with backoff on
+SQLITE_BUSY or SQLITE_LOCKED (`retryBusy` in `src/store/store.js`).
+
 ## Consequences
 + One file to back up, export or delete. No server, no extension, no build step.
 + Deleting a note removes its FTS row and vector through triggers and foreign keys.
